@@ -1,0 +1,3 @@
+# Authentication is by App Store Connect API key only (see Fastfile);
+# no Apple ID, password or team login is configured here on purpose.
+app_identifier("com.medscout.app")

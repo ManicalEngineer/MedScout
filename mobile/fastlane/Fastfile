@@ -1,0 +1,163 @@
+# MedScout release automation. Run from mobile/ with:
+#
+#   bundle exec fastlane ios submit_review version:1.0.4 build_number:18 notes_file:/path/notes.txt
+#   bundle exec fastlane ios submit_review version:1.0.4 build_number:18 notes_file:/path/notes.txt dry_run:true
+#
+# EAS Submit has already uploaded the build to App Store Connect / TestFlight.
+# This lane waits for Apple to finish processing that exact build, attaches it
+# to the App Store version, sets "What's New", and submits it for App Review.
+#
+# Auth is an App Store Connect API key from the environment (never an Apple ID):
+#   ASC_KEY_ID      - key ID, e.g. 2X9R4HXF34
+#   ASC_ISSUER_ID   - issuer ID (UUID) from Users and Access > Integrations
+#   ASC_KEY_P8      - full contents of the AuthKey_<id>.p8 file
+#
+# Store metadata and screenshots are NOT touched: deliver only receives the
+# release notes and the release type. Everything else in App Store Connect
+# stays as it is.
+
+require "tmpdir"
+
+default_platform(:ios)
+
+APP_IDENTIFIER = "com.medscout.app"
+PROCESSING_TIMEOUT_SECONDS = 60 * 60
+APP_STORE_NOTES_LIMIT = 4000
+
+# Answers to Apple's submission questions (confirmed by the app owner):
+SUBMISSION_INFORMATION = {
+  # Also declared in the binary via ITSAppUsesNonExemptEncryption=false in app.json.
+  export_compliance_uses_encryption: false,
+  # MedScout shows third-party content (e.g. Google Places, FDA shortage data)
+  # and the owner has the rights to use it.
+  content_rights_contains_third_party_content: true
+}.freeze
+
+# Release automatically once Apple approves.
+AUTOMATIC_RELEASE = true
+
+# App Store version states that mean a review is already underway; submitting
+# another build over them would fail half-way, so stop early with a clear error.
+BLOCKING_STATES = %w[WAITING_FOR_REVIEW IN_REVIEW PENDING_DEVELOPER_RELEASE PROCESSING_FOR_APP_STORE].freeze
+
+def required_env(name)
+  value = ENV[name].to_s
+  UI.user_error!("Missing environment variable #{name}. See mobile/RELEASING.md for where to get it.") if value.strip.empty?
+  value
+end
+
+platform :ios do
+  desc "Wait for a build to process, attach it to the App Store version and submit for App Review"
+  desc "Options: version:<marketing version> build_number:<build> notes_file:<path> [dry_run:true]"
+  lane :submit_review do |options|
+    version = options[:version].to_s.strip
+    build_number = options[:build_number].to_s.strip
+    dry_run = options[:dry_run].to_s == "true"
+    UI.user_error!("version: is required, e.g. version:1.0.4") if version.empty?
+    UI.user_error!("build_number: is required, e.g. build_number:18") if build_number.empty?
+
+    notes_file = options[:notes_file].to_s
+    notes = File.exist?(notes_file) ? File.read(notes_file).strip : ""
+    if notes.empty?
+      UI.user_error!("Release notes are empty (notes_file: '#{notes_file}'). Put \"What's New\" text in the tag message.") unless dry_run
+      notes = "(dry run: no release notes given)"
+    end
+    if notes.length > APP_STORE_NOTES_LIMIT
+      UI.user_error!("Release notes are #{notes.length} characters; the App Store limit is #{APP_STORE_NOTES_LIMIT}.")
+    end
+
+    UI.header("Authenticating with the App Store Connect API key")
+    api_key = app_store_connect_api_key(
+      key_id: required_env("ASC_KEY_ID"),
+      issuer_id: required_env("ASC_ISSUER_ID"),
+      # GitHub secrets keep newlines; also accept a key pasted with literal "\n".
+      key_content: required_env("ASC_KEY_P8").gsub("\\n", "\n"),
+      duration: 1200,
+      in_house: false
+    )
+
+    app = Spaceship::ConnectAPI::App.find(APP_IDENTIFIER)
+    UI.user_error!("App #{APP_IDENTIFIER} not found. Check the API key's role/access.") if app.nil?
+    UI.success("App: #{app.name} (Apple ID #{app.id})")
+
+    UI.header("Waiting for build #{version} (#{build_number}) to finish processing")
+    build = FastlaneCore::BuildWatcher.wait_for_build_processing_to_be_complete(
+      app_id: app.id,
+      platform: Spaceship::ConnectAPI::Platform::IOS,
+      app_version: version,
+      build_version: build_number,
+      poll_interval: 30,
+      timeout_duration: PROCESSING_TIMEOUT_SECONDS,
+      return_spaceship_testflight_build: false
+    )
+    unless build.processing_state == Spaceship::ConnectAPI::Build::ProcessingState::VALID
+      UI.user_error!("Build #{version} (#{build_number}) finished processing as #{build.processing_state}, not VALID. Check the email from Apple / TestFlight in App Store Connect.")
+    end
+    UI.success("Build #{build.app_version} (#{build.version}) is processed and VALID")
+
+    # Refuse to touch a version that is already in Apple's queue or live.
+    edit_version = app.get_edit_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+    live_version = app.get_live_app_store_version(platform: Spaceship::ConnectAPI::Platform::IOS)
+    in_flight = app.get_app_store_versions(
+      filter: { platform: Spaceship::ConnectAPI::Platform::IOS, appStoreState: BLOCKING_STATES.join(",") }
+    ).first
+    problems = []
+    if in_flight
+      problems << "Version #{in_flight.version_string} is already #{in_flight.app_store_state} in App Store Connect. " \
+                  "Wait for it (or remove it from review) before submitting #{version}."
+    end
+    if live_version && live_version.version_string == version
+      problems << "#{version} is already live on the App Store. Bump the version in mobile/app.json and tag again."
+    end
+    unless problems.empty?
+      UI.user_error!(problems.join("\n")) unless dry_run
+      problems.each { |p| UI.important("DRY RUN: a real release would stop here: #{p}") }
+    end
+
+    # "What's New" is required for every localization of the version; reuse the
+    # locales of the current version (falls back to en-US).
+    reference = edit_version || live_version
+    locales = reference ? reference.get_app_store_version_localizations.map(&:locale) : []
+    locales = ["en-US"] if locales.empty?
+
+    UI.header("Plan")
+    UI.message("Live version:      #{live_version ? "#{live_version.version_string} (#{live_version.app_store_state})" : 'none'}")
+    UI.message("Editable version:  #{edit_version ? "#{edit_version.version_string} (#{edit_version.app_store_state})" : "none (deliver will create #{version})"}")
+    UI.message("Submit:            #{version} with build #{build_number}")
+    UI.message("What's New for:    #{locales.join(', ')}")
+    UI.message("Release on approval: #{AUTOMATIC_RELEASE ? 'automatic' : 'manual'}")
+    UI.message("Submission info:   #{SUBMISSION_INFORMATION}")
+    UI.message("What's New text:\n#{notes}")
+
+    if dry_run
+      UI.important("DRY RUN: authenticated, build is VALID, nothing was changed in App Store Connect and nothing was submitted.")
+      next
+    end
+
+    UI.header("Attaching build and submitting #{version} (#{build_number}) for App Review")
+    # An empty metadata folder plus explicit release_notes means deliver uploads
+    # only "What's New" and the release type, never description/keywords/etc.
+    Dir.mktmpdir("medscout-metadata") do |metadata_dir|
+      deliver(
+        api_key: api_key,
+        app_identifier: APP_IDENTIFIER,
+        platform: "ios",
+        app_version: version,
+        build_number: build_number,
+        skip_binary_upload: true,
+        skip_screenshots: true,
+        skip_metadata: false,
+        metadata_path: metadata_dir,
+        release_notes: locales.to_h { |locale| [locale, notes] },
+        automatic_release: AUTOMATIC_RELEASE,
+        submit_for_review: true,
+        reject_if_possible: false,
+        run_precheck_before_submit: false,
+        submission_information: SUBMISSION_INFORMATION,
+        force: true # no interactive HTML preview in CI
+      )
+    end
+    UI.success("Submitted #{version} (#{build_number}) for App Review. Apple still has to review it; " \
+               "it will #{AUTOMATIC_RELEASE ? 'go live automatically' : 'wait for you to release it'} once approved.")
+  end
+end
