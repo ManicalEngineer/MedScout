@@ -1,0 +1,5 @@
+source "https://rubygems.org"
+
+# Used only by CI (.github/workflows/mobile-release.yml) to submit iOS builds
+# for App Review. See mobile/RELEASING.md.
+gem "fastlane", "~> 2.242"

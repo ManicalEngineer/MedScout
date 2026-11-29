@@ -39,3 +39,19 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Fastlane / Bundler (release automation, see RELEASING.md)
+/vendor/bundle/
+/.bundle/
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/
+fastlane/test_output/
+fastlane/README.md
+
+# Store credentials: never commit these (CI reads them from secrets)
+AuthKey_*.p8
+*service-account*.json
+*play-store*.json
+google-play-key*.json
+pc-api-*.json

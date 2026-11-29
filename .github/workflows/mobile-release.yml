@@ -1,0 +1,317 @@
+# Builds MedScout with EAS and submits it for store review on both platforms.
+#
+# Real release: push an ANNOTATED tag that matches mobile/app.json's version:
+#     git tag -a v1.0.4 -m "What's New text shown on the App Store"
+#     git push origin v1.0.4
+#   Add [skip-submit] anywhere in the tag message to build without submitting.
+#
+# Dry run: Actions > Mobile release > Run workflow. Builds, uploads iOS to
+# TestFlight and Android to the internal track, and checks the App Review step
+# without submitting anything for review.
+#
+# If a later job fails, use "Re-run failed jobs": it reuses the finished builds.
+#
+# Every submission waits for approval in the "store-release" environment.
+# Setup, secrets and rollback: mobile/RELEASING.md
+
+name: Mobile release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Dry run only: What's New text to test with"
+        required: false
+        default: "Dry run of the release workflow."
+
+permissions:
+  contents: read
+
+# Never run two releases at once, and never cancel one half-way.
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+    working-directory: mobile
+
+jobs:
+  prepare:
+    name: Check version, tag and release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      dry_run: ${{ steps.resolve.outputs.dry_run }}
+      skip_submit: ${{ steps.resolve.outputs.skip_submit }}
+      submit_profile: ${{ steps.resolve.outputs.submit_profile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release
+        id: resolve
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+          INPUT_NOTES: ${{ inputs.release_notes }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./app.json').expo.version")
+          echo "app.json version: $version"
+
+          if [[ "$EVENT" == "push" ]]; then
+            dry_run=false
+            if [[ "$TAG" != "v$version" ]]; then
+              echo "::error title=Version mismatch::Tag $TAG does not match mobile/app.json version $version. Set \"version\": \"${TAG#v}\" in mobile/app.json, commit, then tag that commit."
+              exit 1
+            fi
+            # actions/checkout can leave the tag lightweight; fetch the real tag object.
+            git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG"
+            if [[ "$(git cat-file -t "$TAG")" != "tag" ]]; then
+              echo "::error title=Lightweight tag::$TAG has no message. Use an annotated tag: git tag -a $TAG -m \"What's New text\""
+              exit 1
+            fi
+            git fetch --quiet origin master
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/master; then
+              echo "::error title=Tag not on master::$TAG points at a commit that is not on master. Merge first, then tag."
+              exit 1
+            fi
+            # Full message as written (contents:subject would join lines); drop any signature block.
+            message=$(git for-each-ref "refs/tags/$TAG" --format='%(contents)' | sed '/^-----BEGIN [A-Z ]*SIGNATURE-----$/,$d')
+          else
+            dry_run=true
+            message="$INPUT_NOTES"
+          fi
+
+          skip_submit=false
+          if [[ "$message" == *"[skip-submit]"* ]]; then skip_submit=true; fi
+
+          # What's New = the message without the flag, trimmed.
+          printf '%s' "$message" | python3 -c 'import sys; print(sys.stdin.read().replace("[skip-submit]", "").strip())' > "$RUNNER_TEMP/release-notes.txt"
+          chars=$(python3 -c 'import sys; print(len(open(sys.argv[1]).read().strip()))' "$RUNNER_TEMP/release-notes.txt")
+          if [[ "$dry_run" == false && "$skip_submit" == false && "$chars" -eq 0 ]]; then
+            echo "::error title=No release notes::The tag message is empty. Its text becomes App Store \"What's New\"."
+            exit 1
+          fi
+          if [[ "$chars" -gt 4000 ]]; then
+            echo "::error title=Release notes too long::$chars characters; the App Store limit is 4000."
+            exit 1
+          fi
+
+          submit_profile=production
+          if [[ "$dry_run" == true ]]; then submit_profile=internal; fi
+
+          {
+            echo "version=$version"
+            echo "dry_run=$dry_run"
+            echo "skip_submit=$skip_submit"
+            echo "submit_profile=$submit_profile"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## MedScout $version"
+            echo "- Mode: $([[ $dry_run == true ]] && echo 'DRY RUN (TestFlight + Play internal track, no review submission)' || echo 'RELEASE (submit for review)')"
+            echo "- Submit for review: $([[ $skip_submit == true ]] && echo 'skipped ([skip-submit])' || echo 'yes, after approval')"
+            echo "- What's New:"
+            echo '```'
+            cat "$RUNNER_TEMP/release-notes.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.txt
+          if-no-files-found: error
+
+  build:
+    name: EAS Build (iOS + Android)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs:
+      ios_build_id: ${{ steps.builds.outputs.ios_build_id }}
+      ios_build_number: ${{ steps.builds.outputs.ios_build_number }}
+      android_build_id: ${{ steps.builds.outputs.android_build_id }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build and verify
+        id: builds
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          builds="$RUNNER_TEMP/builds.json"
+          # --json sends progress to stderr (shown here) and the result to stdout.
+          eas build --platform all --profile production --non-interactive --wait --json > "$builds"
+
+          jq -r '.[] | "\(.platform)  \(.status)  \(.appVersion) (\(.appBuildVersion))  https://expo.dev/accounts/maniacalengineer/projects/mobile/builds/\(.id)"' "$builds"
+
+          pick() { jq -r --arg p "$1" --arg f "$2" '[.[] | select(.platform == $p)][0][$f] // empty' "$builds"; }
+          for p in IOS ANDROID; do
+            status=$(pick "$p" status); app_version=$(pick "$p" appVersion)
+            if [[ "$status" != FINISHED ]]; then
+              echo "::error title=$p build not finished::Status is '${status:-missing}'. See the EAS build page above."
+              exit 1
+            fi
+            if [[ "$app_version" != "$VERSION" ]]; then
+              echo "::error title=$p version mismatch::Build is $app_version but app.json says $VERSION."
+              exit 1
+            fi
+          done
+
+          {
+            echo "ios_build_id=$(pick IOS id)"
+            echo "ios_build_number=$(pick IOS appBuildVersion)"
+            echo "android_build_id=$(pick ANDROID id)"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "## Builds"
+            jq -r '.[] | "- \(.platform) \(.appVersion) (\(.appBuildVersion)): [\(.id)](https://expo.dev/accounts/maniacalengineer/projects/mobile/builds/\(.id))"' "$builds"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  approve:
+    name: Approve store submission
+    needs: [prepare, build]
+    if: needs.prepare.outputs.skip_submit != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Required reviewers on this environment make the run pause here until you approve.
+    environment: store-release
+    steps:
+      - name: Approved
+        working-directory: .
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+        run: echo "Approved submission of $VERSION (dry run=$DRY_RUN)"
+
+  submit-android:
+    name: EAS Submit Android (${{ needs.prepare.outputs.submit_profile }} track)
+    needs: [prepare, build, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Submit to Google Play
+        env:
+          BUILD_ID: ${{ needs.build.outputs.android_build_id }}
+          PROFILE: ${{ needs.prepare.outputs.submit_profile }}
+        run: |
+          set -euo pipefail
+          # Uses the Google service account key stored on EAS (expo.dev > Credentials).
+          eas submit --platform android --id "$BUILD_ID" --profile "$PROFILE" --non-interactive --wait --verbose
+          echo "- Android: submitted to Play **$PROFILE** track (release status: completed)" >> "$GITHUB_STEP_SUMMARY"
+
+  submit-ios:
+    name: EAS Submit iOS (TestFlight upload)
+    needs: [prepare, build, approve]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Upload to App Store Connect (TestFlight)
+        env:
+          BUILD_ID: ${{ needs.build.outputs.ios_build_id }}
+          PROFILE: ${{ needs.prepare.outputs.submit_profile }}
+        run: |
+          set -euo pipefail
+          eas submit --platform ios --id "$BUILD_ID" --profile "$PROFILE" --non-interactive --wait --verbose
+          echo "- iOS: $BUILD_ID uploaded to App Store Connect / TestFlight" >> "$GITHUB_STEP_SUMMARY"
+
+  review-ios:
+    # Separate job so "Re-run failed jobs" can retry this without re-uploading
+    # the build (Apple rejects a second upload of the same build number).
+    name: App Review (fastlane)
+    needs: [prepare, build, submit-ios]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+          working-directory: mobile
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/notes
+
+      - name: Wait for processing and submit for App Review (fastlane)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          BUILD_NUMBER: ${{ needs.build.outputs.ios_build_number }}
+          DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+          LC_ALL: en_US.UTF-8
+          LANG: en_US.UTF-8
+          FASTLANE_SKIP_UPDATE_CHECK: "1"
+          FASTLANE_HIDE_CHANGELOG: "1"
+          FASTLANE_OPT_OUT_USAGE: "1"
+        run: |
+          set -euo pipefail
+          bundle exec fastlane ios submit_review \
+            version:"$VERSION" \
+            build_number:"$BUILD_NUMBER" \
+            notes_file:"$RUNNER_TEMP/notes/release-notes.txt" \
+            dry_run:"$DRY_RUN"
+          if [[ "$DRY_RUN" == true ]]; then
+            echo "- iOS: build $VERSION ($BUILD_NUMBER) in TestFlight; App Review step checked, **not submitted** (dry run)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- iOS: $VERSION ($BUILD_NUMBER) **submitted for App Review**" >> "$GITHUB_STEP_SUMMARY"
+          fi
