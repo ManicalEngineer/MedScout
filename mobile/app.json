@@ -58,6 +58,16 @@
       "expo-notifications",
       "./plugins/withFmtConstevalFix.js",
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# whisper.rn: native (JNI) code is bound by class/method name\n-keep class com.rnwhisper.** { *; }\n"
+          }
+        }
+      ],
+      [
         "@sentry/react-native",
         {
           "organization": "medscout-53",
