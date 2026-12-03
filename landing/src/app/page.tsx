@@ -1,6 +1,7 @@
 import { HeroSection } from '@/components/HeroSection'
 import { FeaturesSection } from '@/components/FeaturesSection'
 import { CTASection } from '@/components/CTASection'
+import { PressSection } from '@/components/PressSection'
 import { getQrSvg } from '@/lib/qr'
 
 export default async function Home() {
@@ -9,6 +10,7 @@ export default async function Home() {
   return (
     <>
       <HeroSection qrSvg={qrSvg} />
+      <PressSection />
       <FeaturesSection />
       <CTASection qrSvg={qrSvg} />
     </>
