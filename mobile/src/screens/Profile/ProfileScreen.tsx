@@ -11,12 +11,15 @@ import { Button } from '../../components/Button';
 import { Toggle } from '../../components/Toggle';
 import { PasswordInput } from '../../components/PasswordInput';
 import { ProgressSection } from '../../components/ProgressSection';
+import { PharmacyReminders } from '../../components/PharmacyReminders';
+import {
+  getRefillCountdown, updateRefillCountdown, deleteRefillCountdown, RefillCountdown,
+} from '../../services/refill';
 import { getProgress, Progress } from '../../api/gamification';
 import { ADHD_MEDS, MedicationOption, MedicationPickerFields } from '../../components/MedicationPicker';
 import { useAuth } from '../../context/AuthContext';
 import { deleteAccount, updateMe } from '../../api/auth';
 import {
-  getRefillCountdown, updateRefillCountdown, RefillCountdown,
   getAlertSettings, updateAlertSettings, AlertSettings,
   listAlertSubscriptions, subscribeToAlerts, unsubscribeFromAlerts, AlertSubscription,
 } from '../../api/users';
@@ -155,7 +158,13 @@ export function ProfileScreen() {
       {
         text: 'Remove', style: 'destructive',
         onPress: async () => {
-          try { await deleteProfile(id); load(); }
+          try {
+            await deleteProfile(id);
+            if (!(await listProfiles()).some(p => p.medication_name === name)) {
+              await deleteRefillCountdown(name);
+            }
+            load();
+          }
           catch (e: any) { Alert.alert('Error', e.message); }
         },
       },
@@ -390,6 +399,8 @@ export function ProfileScreen() {
           you've subscribed to above; nothing to show with zero subscriptions. */}
       {subscriptions.length > 0 && (
       <>
+      <PharmacyReminders />
+
       <Text style={styles.sectionLabel}>ALERT PREFERENCES</Text>
       <Card style={styles.alertCard}>
         <View style={styles.alertRow}>

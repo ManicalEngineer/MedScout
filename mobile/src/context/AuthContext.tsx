@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { getToken, clearToken, setUnauthorizedHandler } from '../api/client';
+import { setActive as setNudgeActive } from '../services/nudge';
+import { syncRefillReminders, cancelRefillReminders } from '../services/refill';
 import { getMe, refreshSession, User } from '../api/auth';
 import { listProfiles, setActiveUserId } from '../storage/medicationProfiles';
 import {
@@ -69,6 +71,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsFirstLaunchSession(firstEver);
         if (firstEver) await markFirstSessionDone();
       }
+      syncRefillReminders().catch(() => {});
       refreshSession(); // fire-and-forget: slides the 7-day session forward
     } catch {
       await setActiveUserId(null);
@@ -88,6 +91,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     await clearToken();
+    await setNudgeActive(false).catch(() => {});
+    await cancelRefillReminders().catch(() => {});
     await setActiveUserId(null);
     setFlagsActiveUserId(null);
     setUser(null);
@@ -96,7 +101,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // client.ts already clears the token when any request comes back 401 — this
   // just drops the in-memory user so AppNavigator swaps to the auth stack.
   useEffect(() => {
-    setUnauthorizedHandler(() => { setActiveUserId(null); setFlagsActiveUserId(null); setUser(null); });
+    setUnauthorizedHandler(() => { setNudgeActive(false).catch(() => {}); cancelRefillReminders().catch(() => {}); setActiveUserId(null); setFlagsActiveUserId(null); setUser(null); });
     return () => setUnauthorizedHandler(null);
   }, []);
 

@@ -2,12 +2,24 @@ import * as SecureStore from 'expo-secure-store';
 
 export const BASE_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1';
 
+// Covers the moment in setToken when the stored copy is being replaced.
+let writing: string | null = null;
+
 export async function getToken(): Promise<string | null> {
+  if (writing) return writing;
   return SecureStore.getItemAsync('auth_token');
 }
 
 export async function setToken(token: string) {
-  await SecureStore.setItemAsync('auth_token', token);
+  // Delete first: overwriting keeps the old accessibility class. After-first-unlock
+  // lets the background geofence refresh sign its request on a locked phone.
+  writing = token;
+  try {
+    await SecureStore.deleteItemAsync('auth_token');
+    await SecureStore.setItemAsync('auth_token', token, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
+  } finally {
+    writing = null;
+  }
 }
 
 export async function clearToken() {

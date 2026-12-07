@@ -87,8 +87,7 @@ export default function PrivacyPolicyPage() {
           Alerts are off by default for every medication you track &mdash; nothing is linked to
           your account automatically. Before turning one on, the app shows you that doing so links
           your account to that medication on our server so we can notify you; you can turn it off
-          at any time, independently for each medication. Setting a refill reminder similarly ties
-          that medication&rsquo;s name to your account, solely to send you the reminder.
+          at any time, independently for each medication.
         </li>
         <li>
           Pharmacy call results, status, and any notes you add about a call &mdash; kept private
@@ -96,6 +95,12 @@ export default function PrivacyPolicyPage() {
           contribute a report
         </li>
       </UL>
+      <P>
+        <strong>Refill countdowns stay on your device.</strong> Your fill dates, days of supply,
+        and refill reminders are stored and scheduled on your phone. Earlier versions of the app
+        stored them with your account; updating the app moves them to your phone and deletes the
+        server copy.
+      </P>
       <P>
         Separately, your device may tell us &mdash; with no account or identity attached &mdash;
         that a given medication and strength is being tracked by someone, so we know to keep
@@ -130,6 +135,15 @@ export default function PrivacyPolicyPage() {
         Before community stock information is used outside your personal account, we remove or
         exclude information intended to identify the contributor.
       </P>
+
+      <p className="mb-2 font-medium text-[#F0F6FC]">Product usage information</p>
+      <P>To see whether MedScout is working, we record the following ourselves, without a third-party analytics service:</P>
+      <UL>
+        <li>Which days your account used the app, and whether you shared a report that day (days only, not times)</li>
+        <li>App actions such as opening the app, searching, viewing a result, or starting a report, and whether location and notification permissions are on. These are tied to a random ID for your installation, not to your account</li>
+        <li>Daily totals of searches by medication and general area. When you search, your location is used to check for nearby reports and is then discarded</li>
+      </UL>
+      <P>Activity days and app actions are deleted after 90 days, and your activity days are also deleted with your account. Community reports still carry no link to your account, but when very few people report on a given day, activity days could narrow down who might have submitted one.</P>
 
       <H2>2. Separation of Personal Information and Community Data</H2>
       <P>MedScout is designed to separate:</P>
@@ -273,6 +287,10 @@ export default function PrivacyPolicyPage() {
         data products. Directly identifying location information associated with your account is
         not sold as personal data.
       </P>
+
+      <p className="mb-2 font-medium text-[#F0F6FC]">Pharmacy reminders and background location</p>
+      <P>If pharmacy reminders are on and you allow location access &ldquo;Always&rdquo;, your device watches for nearby pharmacies, including when MedScout is closed, so it can remind you to share whether they have stock. Your device does the watching: we are not told which pharmacies you visit.</P>
+      <P>To get the list of pharmacies to watch, the app sends your location to our server when you move to a new area. We use it to look up pharmacies through Google and do not store it. Turn reminders off at any time in MedScout under Me, or by changing location access in your device settings.</P>
 
       <H2>8. Notifications</H2>
       <P>If you enable push notifications, MedScout may use your device&rsquo;s push-notification token to send:</P>

@@ -34,6 +34,7 @@ export function logCall(body: {
   strength?: string;
   expected_restock_date?: string;
   notes?: string;
+  entry_method?: 'call' | 'manual' | 'nudge';
 }) {
   // new_badges: badges this call just earned (empty unless it was shared with
   // the community, and always empty if the user has hidden badges).

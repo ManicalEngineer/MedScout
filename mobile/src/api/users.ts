@@ -1,36 +1,15 @@
 import { api } from './client';
 
-export interface RefillCountdown {
-  medication_name: string;
-  last_fill_date?: string;
-  days_supply: number;
-  lead_time_days: number;
-  push_notifications_enabled: boolean;
-  days_remaining?: number;
-  run_out_date?: string;
-  hunt_start_date?: string;
+// Only for moving countdowns saved by older versions onto the device.
+export function listServerRefillCountdowns() {
+  return api.get<{
+    medication_name: string; last_fill_date: string | null; days_supply: number;
+    lead_time_days: number; push_notifications_enabled: boolean;
+  }[]>('/users/me/refill-countdowns');
 }
 
-export function getRefillCountdown(medicationName: string) {
-  return api.get<RefillCountdown>(
-    `/users/me/refill-countdown?medication_name=${encodeURIComponent(medicationName)}`
-  );
-}
-
-export function updateRefillCountdown(medicationName: string, body: {
-  last_fill_date?: string;
-  days_supply?: number;
-  lead_time_days?: number;
-  push_notifications_enabled?: boolean;
-}) {
-  return api.put<RefillCountdown>('/users/me/refill-countdown', {
-    medication_name: medicationName,
-    ...body,
-  });
-}
-
-export function listRefillCountdowns() {
-  return api.get<RefillCountdown[]>('/users/me/refill-countdowns');
+export function deleteServerRefillCountdowns() {
+  return api.delete<void>('/users/me/refill-countdowns');
 }
 
 export interface AlertSettings {

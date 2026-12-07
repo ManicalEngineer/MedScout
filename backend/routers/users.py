@@ -261,6 +261,17 @@ def list_refill_countdowns(
     return [_countdown_response(rc) for rc in current_user.refill_countdowns]
 
 
+@router.delete("/me/refill-countdowns", status_code=204)
+def delete_refill_countdowns(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Newer apps keep countdowns on the device and call this after copying them
+    down. The other countdown endpoints remain for older app versions."""
+    db.query(RefillCountdown).filter(RefillCountdown.user_id == current_user.id).delete()
+    db.commit()
+
+
 @router.get("/me/alert-settings")
 def get_alert_settings(
     db: Session = Depends(get_db),

@@ -68,6 +68,9 @@ class User(Base):
     # give-to-get depends on them.
     gamification_enabled = Column(Boolean, default=True, nullable=False, server_default="1")
     push_token = Column(String, nullable=True)
+    # Date of the first contribution, for the signup-to-first-report metric.
+    # Null for people who first reported before this column existed.
+    first_report_on = Column(Date, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     pharmacies = relationship("Pharmacy", back_populates="user", cascade="all, delete-orphan")
@@ -76,6 +79,7 @@ class User(Base):
     alert_settings = relationship("AlertSettings", back_populates="user", uselist=False, cascade="all, delete-orphan")
     alert_subscriptions = relationship("MedicationAlertSubscription", back_populates="user", cascade="all, delete-orphan")
     badges = relationship("UserBadge", back_populates="user", cascade="all, delete-orphan")
+    activity_days = relationship("UserActivityDay", cascade="all, delete-orphan")
 
 
 Index("uq_users_nickname_lower", func.lower(User.nickname), unique=True)
@@ -166,6 +170,8 @@ class AvailabilityReport(Base):
     status = Column(Enum(CallStatus), nullable=False)
     expected_restock_date = Column(Date, nullable=True)
     source = Column(Enum(ReportSource), default=ReportSource.community)
+    # How the app collected it: "call", "manual" or "nudge". Null from older apps.
+    entry_method = Column(String(8), nullable=True)
     reported_at = Column(DateTime(timezone=True), server_default=func.now(), index=True)
     # Deliberately no user column: a report is not linked to the account that
     # submitted it, and CallLog does not point at the report it spawned either.
@@ -298,3 +304,41 @@ class FoundingSlots(Base):
 
     zip_code = Column(String(5), primary_key=True)
     claimed = Column(Integer, nullable=False, default=0, server_default="0")
+
+
+class UserActivityDay(Base):
+    """One row per user per UTC day they used the app, for retention and weekly
+    reporters. Days only, no times; pruned after metrics.RETENTION_DAYS."""
+    __tablename__ = "user_activity_days"
+
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    day = Column(Date, primary_key=True, index=True)
+    reported = Column(Boolean, nullable=False, default=False, server_default="0")
+
+
+class AppEvent(Base):
+    """Product analytics from the app, keyed to a random install ID. No user,
+    pharmacy, medication or coordinates, and a day rather than a timestamp.
+    Pruned after metrics.RETENTION_DAYS."""
+    __tablename__ = "app_events"
+
+    id = Column(Integer, primary_key=True)
+    day = Column(Date, nullable=False, index=True)
+    install_id = Column(String(36), nullable=False)
+    name = Column(String(32), nullable=False)
+    value = Column(String(32), nullable=False, server_default="")
+    platform = Column(String(8), nullable=False, server_default="")
+    app_version = Column(String(16), nullable=False, server_default="")
+
+
+class SearchStatsDaily(Base):
+    """Anonymous daily tally of pharmacy searches and whether they found a
+    report. No user, install ID or coordinates."""
+    __tablename__ = "search_stats_daily"
+
+    day = Column(Date, primary_key=True)
+    area_code = Column(String(8), primary_key=True, server_default="")
+    medication_name = Column(String(120), primary_key=True, server_default="")
+    searches = Column(Integer, nullable=False, default=0, server_default="0")
+    zero_results = Column(Integer, nullable=False, default=0, server_default="0")
+    fresh_results = Column(Integer, nullable=False, default=0, server_default="0")

@@ -1,4 +1,18 @@
 import { api } from './client';
+import type { EarnedBadge } from './gamification';
+
+export function submitReport(body: {
+  pharmacy_name: string;
+  pharmacy_address?: string;
+  latitude: number;
+  longitude: number;
+  medication_name: string;
+  strength: string;
+  status: 'in_stock' | 'out_of_stock';
+  entry_method: 'nudge';
+}) {
+  return api.post<{ id: number; new_badges?: EarnedBadge[] }>('/availability/report', body);
+}
 
 export interface ShortageStatus {
   medication_name: string;

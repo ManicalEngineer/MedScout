@@ -1,17 +1,16 @@
 /**
- * One-tap call + record hook.
+ * Call, then record a spoken summary.
  *
- * Behaviour:
- *  1. startCall() — starts audio recording then opens the dialer.
- *  2. Backgrounding the app to dial (or iOS taking the mic for the actual
- *     phone call) stops that first recording — there is no iOS API for a
- *     third-party app to capture audio during an active cellular call.
- *  3. When the user hangs up and returns to the app, AppState transitions
- *     'background' → 'active'. We discard the (empty) before-call recording
- *     and start a NEW one so the user can speak a summary of the call.
- *  4. The caller must show a "Done" affordance that calls finishSummary()
- *     once the user has said their piece — that stops the summary recording
- *     and invokes onCallReturned(uri) so the caller can navigate to PostCall.
+ *  1. startCall() opens the dialer straight away. Nothing is recorded first:
+ *     iOS gives the mic to the phone call, and waiting on a recording to start
+ *     could keep the dialer from ever opening.
+ *  2. Once the app has been to the background and is active again, we start
+ *     recording the user's summary of the call.
+ *  3. The caller shows a "Done" button that calls finishSummary(), which stops
+ *     the recording and invokes onCallReturned(uri).
+ *
+ * If the user cancels the iOS call prompt the app never reaches the background,
+ * so the status stays 'in_call' and the caller lets them tap to dial again.
  */
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { AppState, AppStateStatus, Linking, Alert } from 'react-native';
@@ -47,7 +46,7 @@ const WAV_RECORDING_OPTIONS: Audio.RecordingOptions = {
   web: {},
 };
 
-export type CallRecordStatus = 'idle' | 'recording' | 'in_call' | 'summarizing' | 'returning' | 'done' | 'error';
+export type CallRecordStatus = 'idle' | 'in_call' | 'summarizing' | 'returning' | 'done' | 'error';
 
 interface UseCallAndRecordOptions {
   onCallReturned: (audioUri: string | null) => void;
@@ -57,7 +56,7 @@ export function useCallAndRecord({ onCallReturned }: UseCallAndRecordOptions) {
   const [status, setStatus] = useState<CallRecordStatus>('idle');
   const recordingRef = useRef<Recording | null>(null);
   const calledRef = useRef(false);
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const wentToBackgroundRef = useRef(false);
 
   const stopRecording = async (): Promise<string | null> => {
     if (!recordingRef.current) return null;
@@ -90,17 +89,17 @@ export function useCallAndRecord({ onCallReturned }: UseCallAndRecordOptions) {
     }
   };
 
-  // Watch for app returning to foreground after a call
+  // Watch for the app returning to the foreground after a call. iOS can come
+  // back as background → inactive → active, so remember that we left rather
+  // than comparing with the previous state.
   useEffect(() => {
     const sub = AppState.addEventListener('change', async (next) => {
-      const prev = appStateRef.current;
-      appStateRef.current = next;
-
-      // Came back from background while a call was in progress — the
-      // before-call recording is empty/interrupted by the OS, so discard it
-      // and start a fresh one for the user's spoken summary.
-      if (prev === 'background' && next === 'active' && calledRef.current) {
-        await stopRecording();
+      if (!calledRef.current) return;
+      if (next === 'background') {
+        wentToBackgroundRef.current = true;
+      } else if (next === 'active' && wentToBackgroundRef.current) {
+        wentToBackgroundRef.current = false;
+        calledRef.current = false;
         const started = await startRecording();
         setStatus(started ? 'summarizing' : 'error');
       }
@@ -109,19 +108,19 @@ export function useCallAndRecord({ onCallReturned }: UseCallAndRecordOptions) {
   }, []);
 
   const startCall = useCallback(async (phoneNumber: string) => {
-    const num = phoneNumber.replace(/\D/g, '');
+    const num = phoneNumber.replace(/[^\d+]/g, '');
     if (!num) { Alert.alert('No phone number', 'This pharmacy has no phone number saved.'); return; }
 
-    await startRecording();
-    setStatus('recording');
-
-    // Open dialer (app goes to background)
     calledRef.current = true;
+    wentToBackgroundRef.current = false;
     setStatus('in_call');
-    Linking.openURL(`tel:${num}`).catch(() => {
+    try {
+      await Linking.openURL(`tel:${num}`);
+    } catch {
       calledRef.current = false;
+      setStatus('idle');
       Alert.alert('Could not open dialer', phoneNumber);
-    });
+    }
   }, []);
 
   const finishSummary = useCallback(async () => {

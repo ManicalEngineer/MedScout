@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Literal, Optional
 from datetime import datetime, date
 
 from database import get_db
@@ -29,6 +29,7 @@ class CallLogCreate(BaseModel):
     expected_restock_date: Optional[date] = None
     notes: Optional[str] = Field(None, max_length=280)
     manufacturer: Optional[str] = None
+    entry_method: Optional[Literal["call", "manual", "nudge"]] = None
 
 
 class CallLogUpdate(BaseModel):
@@ -63,7 +64,7 @@ def _resolve_medication(medication_name: Optional[str], strength: Optional[str])
 
 
 def _maybe_contribute(call: CallLog, pharmacy: Pharmacy, db: Session, user: User,
-                      medication_name: str, strength: str
+                      medication_name: str, strength: str, entry_method: Optional[str] = None
                       ) -> tuple[Optional[AvailabilityReport], Optional[ContributionResult]]:
     """If user opted in and pharmacy isn't vaulted, add a community AvailabilityReport.
     Returns the new report (not yet committed) and the contribution result so the
@@ -88,6 +89,7 @@ def _maybe_contribute(call: CallLog, pharmacy: Pharmacy, db: Session, user: User
         status=call.status,
         expected_restock_date=call.expected_restock_date,
         source=ReportSource.community,
+        entry_method=entry_method,
     )
     db.add(report)
     db.flush()
@@ -142,7 +144,7 @@ def create_call_log(
 
     new_report = result = None
     if body.contribute_to_community:
-        new_report, result = _maybe_contribute(call, pharmacy, db, current_user, med_name, med_strength)
+        new_report, result = _maybe_contribute(call, pharmacy, db, current_user, med_name, med_strength, body.entry_method)
 
     db.commit()
     db.refresh(call)

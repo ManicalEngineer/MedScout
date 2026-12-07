@@ -23,9 +23,11 @@ When you create or use a MedScout account, we may collect:
 
 You may track more than one medication (for example, a primary and a backup). Each medication profile — name, strength, formulation, and whether it relates to a child or dependent (including a child's name, if provided) — is stored **only on your device**. MedScout's servers do not receive, store, or retain these profiles.
 
+**Refill countdowns stay on your device.** Your fill dates, days of supply, and refill reminders are stored and scheduled on your phone. Earlier versions of the app stored them with your account; updating the app moves them to your phone and deletes the server copy.
+
 Two narrower pieces of information do reach our servers, tied to your account, only to power features you've turned on:
 
-- **Medication name and strength, per medication, only if you explicitly enable restock alerts for that specific medication.** Alerts are off by default for every medication you track — nothing is linked to your account automatically. Before turning one on, the app shows you that doing so links your account to that medication on our server so we can notify you; you can turn it off at any time, independently for each medication. Setting a refill reminder similarly ties that medication's name to your account, solely to send you the reminder.
+- **Medication name and strength, per medication, only if you explicitly enable restock alerts for that specific medication.** Alerts are off by default for every medication you track — nothing is linked to your account automatically. Before turning one on, the app shows you that doing so links your account to that medication on our server so we can notify you; you can turn it off at any time, independently for each medication.
 - **Pharmacy call results, status, and any notes you add** about a call — kept private and never shared, including with the MedScout community, unless you explicitly choose to contribute a report
 
 Separately, your device may tell us — with no account or identity attached — that a given medication and strength is being tracked by someone, so we know to keep monitoring national shortage status for it. This signal cannot be traced back to you or any account.
@@ -57,6 +59,16 @@ If you choose to contribute information to the MedScout community, we may collec
 - Date and time of the report
 
 Before community stock information is used outside your personal account, we remove or exclude information intended to identify the contributor.
+
+### Product usage information
+
+To see whether MedScout is working, we record the following ourselves, without a third-party analytics service:
+
+- Which days your account used the app, and whether you shared a report that day (days only, not times)
+- App actions such as opening the app, searching, viewing a result, or starting a report, and whether location and notification permissions are on. These are tied to a random ID for your installation, not to your account
+- Daily totals of searches by medication and general area. When you search, your location is used to check for nearby reports and is then discarded
+
+Activity days and app actions are deleted after 90 days, and your activity days are also deleted with your account. Community reports still carry no link to your account, but when very few people report on a given day, activity days could narrow down who might have submitted one.
 
 ## 2. Separation of Personal Information and Community Data
 
@@ -148,6 +160,12 @@ MedScout may use pharmacy locations, ZIP codes, or approximate geographic areas 
 We aim to limit the precision of location information used in community and commercial data products. Directly identifying location information associated with your account is not sold as personal data.
 
 **Implementation note:** The production product should define whether commercial customers receive exact pharmacy coordinates, exact addresses, ZIP codes, or only broader geographic areas. This should be specified before publication.
+
+### Pharmacy reminders and background location
+
+If pharmacy reminders are on and you allow location access "Always", your device watches for nearby pharmacies, including when MedScout is closed, so it can remind you to share whether they have stock. Your device does the watching: we are not told which pharmacies you visit.
+
+To get the list of pharmacies to watch, the app sends your location to our server when you move to a new area. We use it to look up pharmacies through Google and do not store it. Turn reminders off at any time in MedScout under Me, or by changing location access in your device settings.
 
 ## 8. Notifications
 

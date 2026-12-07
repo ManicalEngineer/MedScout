@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Location from 'expo-location';
+import { trackSearch } from '../../services/metrics';
 import { TOK } from '../../theme/tokens';
 import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
@@ -58,6 +59,7 @@ export function AddPharmacyScreen() {
         return;
       }
       const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      trackSearch(loc.coords.latitude, loc.coords.longitude);
       const results = await nearbyPharmacies(loc.coords.latitude, loc.coords.longitude);
       setCandidates(results);
     } catch (e: any) {

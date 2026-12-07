@@ -13,6 +13,7 @@ import {
   listPharmacies, Pharmacy, deletePharmacy, toggleVault, updatePharmacy,
   UNVERIFIED_LOCATION_TITLE, UNVERIFIED_LOCATION_MESSAGE,
 } from '../../api/pharmacies';
+import { track } from '../../services/metrics';
 import { listCallLogs, CallLog } from '../../api/calls';
 import { HuntStackParamList } from '../../navigation/AppNavigator';
 
@@ -38,6 +39,8 @@ export function PharmacyDetailScreen() {
   const [editPhone, setEditPhone] = useState('');
   const [editAddress, setEditAddress] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => { track('result_viewed'); }, []);
 
   useEffect(() => {
     load();

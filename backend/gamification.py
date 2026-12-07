@@ -25,6 +25,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from metrics import mark_active
 from loops import (
     CONTRIBUTOR_MILESTONE_THRESHOLD,
     send_badge_earned_event,
@@ -213,6 +214,8 @@ def record_contribution(
     was_first = user.last_contribution_at is None
 
     user.last_contribution_at = now
+    if was_first:
+        user.first_report_on = today
     if user.subscription_tier == SubscriptionTier.free:
         user.subscription_tier = SubscriptionTier.contributor
 
@@ -234,6 +237,7 @@ def record_contribution(
 
     _bump_area_tally(db, today, channel, report.zip_code or "", 1)
     db.flush()  # user.id must be set before badges reference it
+    mark_active(db, user.id, reported=True)
     new_badges = _award(db, user, _eligible_badges(user, channel, today, founding), today)
 
     return ContributionResult(

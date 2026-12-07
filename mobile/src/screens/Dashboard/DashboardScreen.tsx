@@ -10,7 +10,7 @@ import { Card } from '../../components/Card';
 import { Button } from '../../components/Button';
 import { Status } from '../../components/Status';
 import { Ring } from '../../components/Ring';
-import { listRefillCountdowns, RefillCountdown } from '../../api/users';
+import { listRefillCountdowns, RefillCountdown } from '../../services/refill';
 import { listProfiles, MedicationProfile } from '../../storage/medicationProfiles';
 import { listPharmacies, Pharmacy } from '../../api/pharmacies';
 import { listCallLogs, CallLog } from '../../api/calls';
