@@ -1,7 +1,7 @@
 # MedScout Privacy Policy
 
-**Effective date:** July 28, 2026  
-**Last updated:** July 28, 2026
+**Effective date:** December 6, 2026  
+**Last updated:** December 6, 2026
 
 MedScout ("MedScout," "we," "us," or "our") helps people find medication availability, organize pharmacy calls, track refill information, and optionally contribute medication stock reports to the MedScout community.
 

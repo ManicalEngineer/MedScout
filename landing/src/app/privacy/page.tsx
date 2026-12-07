@@ -41,7 +41,7 @@ export default function PrivacyPolicyPage() {
         Privacy Policy
       </h1>
       <p className="mt-3 text-sm text-[#8B949E]">
-        Effective date: July 28, 2026 &middot; Last updated: July 28, 2026
+        Effective date: December 6, 2026 &middot; Last updated: December 6, 2026
       </p>
 
       <P>
