@@ -13,6 +13,8 @@ import { Status } from '../../components/Status';
 import { Toggle } from '../../components/Toggle';
 import { deleteAsync } from 'expo-file-system/legacy';
 import { logCall } from '../../api/calls';
+import { track } from '../../services/metrics';
+import { offerRefillReset } from '../../services/refillReset';
 import { useWhisper } from '../../hooks/useWhisper';
 import { HuntStackParamList } from '../../navigation/AppNavigator';
 import { getActiveProfile } from '../../storage/medicationProfiles';
@@ -106,7 +108,7 @@ function formatShortDate(d: Date): string {
 export function PostCallScreen() {
   const navigation = useNavigation<Nav>();
   const route = useRoute<Route>();
-  const { pharmacyId, audioUri, medicationName, strength } = route.params;
+  const { pharmacyId, audioUri, medicationName, strength, entryMethod = 'manual' } = route.params;
   const { isFirstLaunchSession } = useAuth();
 
   const [status, setStatus] = useState('in_stock');
@@ -120,6 +122,8 @@ export function PostCallScreen() {
 
   const whisper = useWhisper();
   const isTranscribing = whisper.status === 'transcribing' || whisper.status === 'downloading' || whisper.status === 'loading';
+
+  useEffect(() => { track('report_started'); }, []);
 
   // Auto-transcribe on mount if we have an audio file. Deferred past the
   // screen-transition/keyboard-dismiss animation from ActiveCallScreen — see
@@ -173,8 +177,11 @@ export function PostCallScreen() {
         strength: medStrength,
         expected_restock_date: effectiveStatus === 'check_back' && restockDate ? toISODate(restockDate) : undefined,
         notes: notes.trim() || undefined,
+        entry_method: entryMethod,
       });
+      if (saved.contributed_to_community) track('report_completed', entryMethod);
       await deleteAudio();
+      if (effectiveStatus === 'in_stock' && medName) await offerRefillReset(medName);
       // Fire-and-forget: a good moment (pharmacy confirmed in stock), never
       // blocks navigation on it either way.
       if (saved.new_badges?.length) {

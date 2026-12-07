@@ -2,7 +2,7 @@
 header (ADMIN_API_KEY), not by a user account. If ADMIN_API_KEY is unset the
 routes answer 404, so they don't exist on an instance that hasn't opted in.
 
-Everything here reads aggregates only (report_stats_daily). Nothing joins a
+Everything here returns aggregates only. Nothing joins a
 user to a report, and areas with fewer than AREA_MIN_REPORTED reports are shown
 as "fewer than N", same as the in-app area-stats.
 
@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+import metrics_report
 from areas import area_for_zip
 from database import get_db
 from gamification import AREA_MIN_REPORTED, _utc_day, present_count
@@ -366,3 +367,14 @@ def zip_breakdown(
         "zips": [iso(r) for r in zips],
         "no_zip": iso(no_zip),
     }
+
+
+@router.get("/metrics")
+@limiter.limit("30/hour", key_func=ip_key_func)
+def product_metrics(
+    request: Request,
+    db: Session = Depends(get_db),
+    _: None = Depends(require_admin_key),
+):
+    """Fresh coverage, supply, coverage, growth and app funnel."""
+    return metrics_report.build(db)

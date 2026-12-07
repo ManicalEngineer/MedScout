@@ -15,6 +15,10 @@ const LEGACY_STORAGE_KEY = 'medication_profiles';
 // migration off the old device-wide key.
 let activeUserId: number | null = null;
 
+export function getActiveUserId(): number | null {
+  return activeUserId;
+}
+
 function keyFor(userId: number): string {
   // SecureStore keys may only contain [A-Za-z0-9._-] — no colons.
   return `${LEGACY_STORAGE_KEY}_${userId}`;

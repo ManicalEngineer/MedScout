@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 from sqlalchemy import func, case
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 from datetime import datetime, timedelta
 from math import radians, cos, sin, asin, sqrt, exp
@@ -461,6 +461,30 @@ def _load_places_nearby(api_key: str, center_lat: float, center_lng: float, radi
         return ("err", None), 0
 
 
+def _search_places(api_key: str, lat: float, lng: float, radius_meters: int) -> list[dict]:
+    """Slim Google Places results near a point, through the shared cache and
+    spend guards. Raises 503 when unavailable. Release the DB connection first."""
+    radius = max(500, min(radius_meters, 50000))  # Google's cap is 50 km
+    gi, gj = round(lat / PLACES_GRID_DEGREES), round(lng / PLACES_GRID_DEGREES)
+    key = (gi, gj, radius, "pharmacy")
+    try:
+        kind, results = _places_cache.get_or_load(
+            key,
+            lambda: _load_places_nearby(api_key, round(gi * PLACES_GRID_DEGREES, 6), round(gj * PLACES_GRID_DEGREES, 6), radius),
+            wait_timeout=PLACES_WAITER_TIMEOUT,
+            on_timeout="raise",
+        )
+    except FlightTimeout:
+        logger.warning("places nearby: waiter gave up after %.1fs", PLACES_WAITER_TIMEOUT)
+        raise HTTPException(status_code=503, detail=PLACES_UNAVAILABLE, headers={"Retry-After": str(PLACES_BUSY_RETRY_AFTER)})
+    if kind == "busy":
+        raise HTTPException(status_code=503, detail=PLACES_BUSY, headers={"Retry-After": str(max(1, int(results)))})
+    if kind != "ok":
+        raise HTTPException(status_code=503, detail=PLACES_UNAVAILABLE)
+
+    return [r for r in results if not _PLACES_EXCLUDED_TYPES & set(r["types"])]
+
+
 @router.get("/nearby")
 @limiter.limit("60/hour")
 @limiter.limit("200/hour", key_func=ip_key_func)  # second limit by network address, on top of per user
@@ -489,28 +513,10 @@ def nearby_pharmacies(
     email = current_user.email
     release_connection(db)
 
-    radius = max(500, min(radius_meters, 50000))  # Google's cap is 50 km
-    gi, gj = round(lat / PLACES_GRID_DEGREES), round(lng / PLACES_GRID_DEGREES)
-    key = (gi, gj, radius, "pharmacy")
-    try:
-        kind, results = _places_cache.get_or_load(
-            key,
-            lambda: _load_places_nearby(api_key, round(gi * PLACES_GRID_DEGREES, 6), round(gj * PLACES_GRID_DEGREES, 6), radius),
-            wait_timeout=PLACES_WAITER_TIMEOUT,
-            on_timeout="raise",
-        )
-    except FlightTimeout:
-        logger.warning("places nearby: waiter gave up after %.1fs", PLACES_WAITER_TIMEOUT)
-        raise HTTPException(status_code=503, detail=PLACES_UNAVAILABLE, headers={"Retry-After": str(PLACES_BUSY_RETRY_AFTER)})
-    if kind == "busy":
-        raise HTTPException(status_code=503, detail=PLACES_BUSY, headers={"Retry-After": str(max(1, int(results)))})
-    if kind != "ok":
-        raise HTTPException(status_code=503, detail=PLACES_UNAVAILABLE)
+    results = _search_places(api_key, lat, lng, radius_meters)
 
     candidates = []
     for r in results:
-        if _PLACES_EXCLUDED_TYPES & set(r["types"]):
-            continue
         candidates.append({
             "place_id": r["place_id"],
             "name": r["name"],
@@ -528,6 +534,54 @@ def nearby_pharmacies(
     # Places (see AddPharmacyScreen), never a typed medication/zip combo.
     send_pharmacy_search_event(email, len(candidates))
     return candidates
+
+
+class GeofenceQuery(BaseModel):
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
+
+
+def _nudge_config() -> dict:
+    """Server-side tuning for the report reminder; no app release needed."""
+    return {
+        "enabled": os.getenv("NUDGE_ENABLED", "true").lower() == "true",
+        "dwell_seconds": spend_guard.env_int("NUDGE_DWELL_SECONDS", 180),
+        "radius_meters": spend_guard.env_int("NUDGE_RADIUS_METERS", 125),
+        "cooldown_days": spend_guard.env_int("NUDGE_COOLDOWN_DAYS", 7),
+        # No reminder while every tracked medication was filled fewer than this many days ago.
+        "refill_quiet_days": spend_guard.env_int("NUDGE_REFILL_QUIET_DAYS", 23),
+        "quiet_start": spend_guard.env_int("NUDGE_QUIET_START", 21),
+        "quiet_end": spend_guard.env_int("NUDGE_QUIET_END", 8),
+    }
+
+
+@router.post("/geofences")
+@limiter.limit("30/hour")
+@limiter.limit("100/hour", key_func=ip_key_func)
+def geofence_pharmacies(
+    request: Request,
+    body: GeofenceQuery,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Pharmacies for the app to watch on-device, plus reminder settings. A POST
+    so coordinates stay out of access logs; they are not stored. Unlike /nearby
+    this runs in the background, so it is not counted as a search."""
+    config = _nudge_config()
+    api_key = os.getenv("GOOGLE_PLACES_API_KEY", "")
+    release_connection(db)
+    if not config["enabled"]:
+        return {"config": config, "pharmacies": []}
+    if not api_key:
+        raise HTTPException(status_code=503, detail={"code": "no_places_key", "message": "Pharmacy discovery not configured."})
+    pharmacies = [
+        {"place_id": r["place_id"], "name": r["name"], "address": r["vicinity"],
+         "latitude": r["lat"], "longitude": r["lng"]}
+        for r in _search_places(api_key, body.latitude, body.longitude, 8000)
+        if r["lat"] is not None and r["lng"] is not None
+    ]
+    pharmacies.sort(key=lambda p: _haversine_km(body.latitude, body.longitude, p["latitude"], p["longitude"]))
+    return {"config": config, "pharmacies": pharmacies}
 
 
 class AddFromPlaceBody(BaseModel):

@@ -13,6 +13,7 @@ from models import (
     ShortageStatus, User, SubscriptionTier,
 )
 from routers.auth import get_current_user
+from routers.pharmacies import _geocode_address
 from rate_limit import limiter
 from timeutil import utcnow, ensure_utc
 from notifications import notify_restock
@@ -50,6 +51,7 @@ class ReportCreate(BaseModel):
     medication_name: str = Field(min_length=1, max_length=120)
     strength: str = Field(min_length=1, max_length=60)
     status: CallStatus
+    entry_method: Optional[Literal["call", "manual", "nudge"]] = None
 
 
 def _norm(value: Optional[str]) -> Optional[str]:
@@ -250,10 +252,14 @@ def submit_report(
                 detail="You're reporting too quickly. Try again in a minute.",
             )
 
-    report = AvailabilityReport(
-        source=ReportSource.community,
-        **body.model_dump(),
-    )
+    fields = body.model_dump()
+    if body.entry_method == "nudge" and not body.zip_code and body.pharmacy_address:
+        # Places gives the app no ZIP; look it up so the report counts for its area.
+        release_connection(db)
+        geo = _geocode_address(body.pharmacy_address)
+        if geo:
+            fields["zip_code"] = geo["zip_code"]
+    report = AvailabilityReport(source=ReportSource.community, **fields)
     db.add(report)
     result = record_contribution(db, current_user, report, CHANNEL_MANUAL)
     db.commit()

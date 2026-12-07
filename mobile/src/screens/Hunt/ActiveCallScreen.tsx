@@ -11,6 +11,7 @@ import { useCallAndRecord } from '../../hooks/useCallAndRecord';
 import { useWhisper } from '../../hooks/useWhisper';
 import { HuntStackParamList } from '../../navigation/AppNavigator';
 import { getScript } from '../../api/calls';
+import { track } from '../../services/metrics';
 import { listProfiles, MedicationProfile } from '../../storage/medicationProfiles';
 
 type Nav = NativeStackNavigationProp<HuntStackParamList, 'ActiveCall'>;
@@ -47,7 +48,7 @@ export function ActiveCallScreen() {
   const { status: callStatus, startCall, finishSummary, cancel } = useCallAndRecord({
     onCallReturned: (audioUri) => {
       navigation.replace('PostCall', {
-        pharmacyId, audioUri: audioUri ?? undefined,
+        pharmacyId, audioUri: audioUri ?? undefined, entryMethod: 'call',
         medicationName: activeProfile?.medication_name, strength: activeProfile?.strength,
       });
     },
@@ -57,7 +58,7 @@ export function ActiveCallScreen() {
   // Only 'summarizing' has a live mic capturing something that gets saved —
   // during 'in_call' the app is backgrounded and the OS owns the mic for the
   // actual phone call, so the UI must not claim to be "recording" then.
-  const isRecording = callStatus === 'recording' || callStatus === 'summarizing';
+  const isRecording = callStatus === 'summarizing';
   const isOnCall = callStatus === 'in_call';
 
   // Pulse animation
@@ -124,13 +125,19 @@ export function ActiveCallScreen() {
   const fmt = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 
-  const callAndRecord = () => startCall(pharmacyPhone);
+  const didCallRef = useRef(false);
+  const canDial = callStatus === 'idle' || callStatus === 'in_call';
+  const callAndRecord = () => {
+    didCallRef.current = true;
+    track('call_started');
+    startCall(pharmacyPhone);
+  };
 
   // Skip recording entirely and go straight to logging the result.
   const skipToLog = async () => {
     if (isRecording) await cancel();
     navigation.replace('PostCall', {
-      pharmacyId,
+      pharmacyId, entryMethod: didCallRef.current ? 'call' : 'manual',
       medicationName: activeProfile?.medication_name, strength: activeProfile?.strength,
     });
   };
@@ -138,8 +145,7 @@ export function ActiveCallScreen() {
   const recordLabel = () => {
     if (whisper.status === 'downloading') return `↓ Downloading Whisper ${Math.round(whisper.downloadProgress * 100)}%`;
     if (whisper.status === 'loading') return '⟳ Loading model…';
-    if (callStatus === 'recording') return '☎ Dialing…';
-    if (callStatus === 'in_call') return "📞 On the phone: MedScout isn't listening";
+    if (callStatus === 'in_call') return "📞 On the phone · tap to dial again";
     if (callStatus === 'summarizing') return '🎙 Recording your summary: speak now, then tap Done';
     return '☎ Call + Record';
   };
@@ -265,11 +271,11 @@ export function ActiveCallScreen() {
       {/* Call + Record button */}
       <TouchableOpacity
         style={[styles.recordBtn, isRecording && styles.recordBtnActive]}
-        onPress={callStatus === 'idle' ? callAndRecord : undefined}
-        disabled={callStatus !== 'idle'}
+        onPress={canDial ? callAndRecord : undefined}
+        disabled={!canDial}
         accessibilityRole="button"
         accessibilityLabel={recordLabel()}
-        accessibilityState={{ disabled: callStatus !== 'idle' }}
+        accessibilityState={{ disabled: !canDial }}
       >
         <Animated.View style={[styles.recordDot, { opacity: isOnCall ? 1 : dotOpacity, backgroundColor: isRecording ? TOK.danger : isOnCall ? TOK.textMuted : TOK.success }]} />
         <Text style={[styles.recordText, isRecording && styles.recordTextActive, isOnCall && styles.recordTextOnCall]}>

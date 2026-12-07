@@ -5,6 +5,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
+import { trackSearch } from '../../services/metrics';
+import { offerNudgeIfNew } from '../../services/nudge';
 import { TOK } from '../../theme/tokens';
 import { Card } from '../../components/Card';
 import { Status } from '../../components/Status';
@@ -60,6 +62,8 @@ export function HuntScreen() {
           lng: loc.coords.longitude,
         });
         setPharmacies(pharms);
+        trackSearch(loc.coords.latitude, loc.coords.longitude, pharms[0]?.zip_code);
+        offerNudgeIfNew();
       }
     } catch { /* silent — manual sort from above stands */ }
   }, []);

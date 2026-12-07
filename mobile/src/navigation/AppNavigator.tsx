@@ -8,6 +8,11 @@ import { TOK } from '../theme/tokens';
 import { useAuth } from '../context/AuthContext';
 import { navigationIntegration } from '../services/sentryNavigation';
 import { useAppOpenedNoAction } from '../hooks/useAppOpenedNoAction';
+import { useSessionMetrics } from '../hooks/useSessionMetrics';
+import { useNudge } from '../hooks/useNudge';
+import { navigationRef } from './navigationRef';
+import { NudgeOptInScreen } from '../screens/Nudge/NudgeOptInScreen';
+import { NudgeReportScreen } from '../screens/Nudge/NudgeReportScreen';
 
 import { DashboardScreen } from '../screens/Dashboard/DashboardScreen';
 import { HuntScreen } from '../screens/Hunt/HuntScreen';
@@ -26,12 +31,18 @@ export type RootStackParamList = {
   Login: undefined;
   Onboarding: undefined;
   Walkthrough: undefined;
+  NudgeOptIn: undefined;
+  NudgeReport: {
+    pharmacy: { place_id: string; name: string; address: string; latitude: number; longitude: number };
+    firedAt: number;
+  };
 };
 
 export type HuntStackParamList = {
   HuntMain: undefined;
   ActiveCall: { pharmacyId: number; pharmacyName: string; pharmacyPhone: string };
   PostCall: {
+    entryMethod?: 'call' | 'manual';
     pharmacyId: number; summary?: string; status?: string; transcript?: string; audioUri?: string;
     medicationName?: string; strength?: string;
   };
@@ -134,8 +145,9 @@ function TabNavigator() {
 
 export function AppNavigator() {
   const { user, loading, hasMedicationProfile, hasSeenWalkthrough } = useAuth();
-  const navigationRef = React.useRef(null);
   const markNavAction = useAppOpenedNoAction(!!user);
+  useSessionMetrics(!!user);
+  useNudge(!!user, !loading && !!user && hasMedicationProfile && hasSeenWalkthrough);
   if (loading) return null;
 
   return (
@@ -163,7 +175,11 @@ export function AppNavigator() {
           // update see it too, exactly once).
           <RootStack.Screen name="Walkthrough" component={WalkthroughScreen} />
         ) : (
-          <RootStack.Screen name="Main" component={TabNavigator} />
+          <>
+            <RootStack.Screen name="Main" component={TabNavigator} />
+            <RootStack.Screen name="NudgeOptIn" component={NudgeOptInScreen} options={{ presentation: 'modal', gestureEnabled: false }} />
+            <RootStack.Screen name="NudgeReport" component={NudgeReportScreen} options={{ presentation: 'modal' }} />
+          </>
         )}
       </RootStack.Navigator>
     </NavigationContainer>

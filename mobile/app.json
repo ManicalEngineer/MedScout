@@ -27,7 +27,8 @@
       "package": "com.medscout.app",
       "permissions": [
         "RECORD_AUDIO",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
@@ -56,6 +57,17 @@
       "expo-web-browser",
       "expo-apple-authentication",
       "expo-notifications",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "MedScout uses your location to find nearby pharmacies.",
+          "locationAlwaysAndWhenInUsePermission": "Allow Always so MedScout can remind you at a pharmacy to share whether they have stock, helping others find their medication. This works even when the app is closed.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": false,
+          "locationAlwaysPermission": "Allow Always so MedScout can remind you at a pharmacy to share whether they have stock, helping others find their medication. This works even when the app is closed."
+        }
+      ],
       "./plugins/withFmtConstevalFix.js",
       [
         "@sentry/react-native",

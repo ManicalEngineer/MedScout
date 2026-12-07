@@ -109,3 +109,10 @@ def test_alert_subscriptions_lifecycle(client, auth):
     assert r.status_code == 204
     subs = client.get("/api/v1/users/me/alert-subscriptions", headers=auth).json()
     assert [s["medication_name"] for s in subs] == ["Vyvanse"]
+
+
+def test_delete_refill_countdowns(client, auth):
+    client.put("/api/v1/users/me/refill-countdown", headers=auth,
+               json={"medication_name": "Vyvanse", "last_fill_date": "2026-01-01"})
+    assert client.delete("/api/v1/users/me/refill-countdowns", headers=auth).status_code == 204
+    assert client.get("/api/v1/users/me/refill-countdowns", headers=auth).json() == []

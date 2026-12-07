@@ -5,6 +5,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as Location from 'expo-location';
+import { track, trackSearch } from '../../services/metrics';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import { TOK } from '../../theme/tokens';
 import { Card } from '../../components/Card';
@@ -67,6 +68,7 @@ export function MapScreen() {
         if (status === 'granted') {
           const pos = await Location.getCurrentPositionAsync({});
           setUserCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+          trackSearch(pos.coords.latitude, pos.coords.longitude);
         }
         // Set status last so the map only mounts once we know whether we have
         // real coords — otherwise MapView's initialRegion locks in the
@@ -78,6 +80,8 @@ export function MapScreen() {
     })();
     listPharmacies({}).then(setPharmacies).catch(() => {});
   }, []);
+
+  useEffect(() => { if (selectedReport) track('result_viewed'); }, [selectedReport]);
 
   useEffect(() => {
     loadReports();

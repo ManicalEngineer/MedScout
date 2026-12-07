@@ -17,6 +17,7 @@ from models import User, SubscriptionTier
 from rate_limit import limiter, ip_key_func, check_login_allowed, fail_login
 from timeutil import utcnow
 from loops import send_user_onboarded_event
+from metrics import mark_active
 import apple_auth
 
 logger = logging.getLogger(__name__)
@@ -251,9 +252,16 @@ def login(request: Request, form: OAuth2PasswordRequestForm = Depends(), db: Ses
 
 @router.post("/refresh", response_model=TokenResponse)
 @limiter.limit("30/hour")
-def refresh_token(request: Request, current_user: User = Depends(get_current_user)):
+def refresh_token(
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """Exchange a valid (unexpired, unrevoked) token for a fresh one."""
-    return _token_response(current_user)
+    response = _token_response(current_user)
+    mark_active(db, current_user.id)  # the app calls this on launch
+    db.commit()
+    return response
 
 
 @router.post("/logout-all", status_code=204)

@@ -12,6 +12,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from sqlalchemy.orm import Session
 
 from database import SchedulerSessionLocal
+from metrics import prune as prune_metrics
 from caches import shortage_cache
 from models import CallLog, CallStatus, RefillCountdown, ShortageStatus, TrackedMedication, User
 from notifications import EXPO_PUSH_URL, EXPO_PUSH_BATCH_SIZE
@@ -181,6 +182,7 @@ def _run_all_jobs() -> None:
         run_refill_reminders(db)
         run_checkback_reminders(db)
         run_fda_shortage_ingestion(db)
+        prune_metrics(db)
     finally:
         db.close()
 
