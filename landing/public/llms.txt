@@ -1,0 +1,17 @@
+# MedScout
+
+> A free iPhone and Android app that helps people with ADHD prescriptions, and the people who help them, find their medication in stock in the US.
+
+ADHD stimulants have been hard to find at times since the FDA announced an Adderall shortage in late 2022. MedScout lets patients log pharmacy calls, track when they will run out, and see stock reports shared by other users in the last 48 hours. Reports are user-submitted and should be confirmed with the pharmacy. Free; other users' reports unlock for 30 days each time you share one. MedScout does not prescribe, sell or reserve medication.
+
+## Pages
+- [Home](https://www.medscout.tech/)
+- [Pricing](https://www.medscout.tech/pricing)
+- [FAQ](https://www.medscout.tech/faq)
+- [Finding ADHD medication during the shortage](https://www.medscout.tech/guides/adhd-medication-shortage)
+- [MedScout vs. calling every pharmacy](https://www.medscout.tech/guides/medscout-vs-calling-pharmacies)
+- [Privacy policy](https://www.medscout.tech/privacy)
+
+## Apps
+- [App Store](https://apps.apple.com/app/id6794949603)
+- [Google Play](https://play.google.com/store/apps/details?id=com.medscout.app)

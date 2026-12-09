@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
+import Image from 'next/image'
 import posthog from 'posthog-js'
 import { StoreBadges } from './StoreBadges'
 
@@ -157,7 +158,7 @@ export function CTASection({ qrSvg }: { qrSvg: string }) {
     <section
       ref={sectionRef}
       id="download"
-      className="relative flex min-h-screen flex-col items-center justify-center px-6 py-20 text-center overflow-hidden"
+      className="scroll-mt-24 relative flex min-h-screen flex-col items-center justify-center px-6 py-20 text-center overflow-hidden"
     >
       {/* Glow */}
       <div
@@ -188,7 +189,22 @@ export function CTASection({ qrSvg }: { qrSvg: string }) {
           <p className="text-lg leading-relaxed text-[#8B949E]">
             Every contributor shares their fill status — you get real-time stock intelligence in return. Free, forever, for contributors.
           </p>
+          <p className="mt-3 text-sm text-[#8B949E]">
+            Not reporting yet? Call logging and your refill countdown are still free.
+          </p>
+          <p className="mt-3 text-[#F0F6FC]">
+            Managing refills for a partner or kid? Track their calls and run-out dates too.
+          </p>
         </div>
+
+        <Image
+          src="/screenshots/multi-medication.png"
+          alt="MedScout profile screen tracking two medications and their days left (example data)"
+          width={780}
+          height={1695}
+          sizes="240px"
+          className="h-auto w-60 rounded-2xl border border-[#30363D]"
+        />
 
         {/* Perks */}
         <div className="flex flex-wrap justify-center gap-3">
@@ -257,6 +273,13 @@ export function CTASection({ qrSvg }: { qrSvg: string }) {
               </p>
             </>
           )}
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-3 text-xs text-[#8B949E]">
+          <Link href="/guides/adhd-medication-shortage" className="hover:text-[#F0F6FC]">Shortage guide</Link>
+          <Link href="/guides/medscout-vs-calling-pharmacies" className="hover:text-[#F0F6FC]">MedScout vs. calling around</Link>
+          <Link href="/pricing" className="hover:text-[#F0F6FC]">Pricing</Link>
+          <Link href="/faq" className="hover:text-[#F0F6FC]">FAQ</Link>
         </div>
 
         <div className="flex items-center gap-3 text-xs text-[#30363D]">

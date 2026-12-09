@@ -20,7 +20,6 @@
 }
 
 html {
-  scroll-snap-type: y mandatory;
   overflow-y: scroll;
   height: 100%;
 }
@@ -30,11 +29,6 @@ body {
   color: #F0F6FC;
   height: 100%;
   margin: 0;
-}
-
-section {
-  scroll-snap-align: start;
-  scroll-snap-stop: always;
 }
 
 ::selection {

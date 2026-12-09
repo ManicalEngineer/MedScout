@@ -1,4 +1,5 @@
 import { ScreenshotSlot } from './ScreenshotSlot'
+import { StoreBadges } from './StoreBadges'
 
 const MAP_ICON = (
   <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
@@ -33,7 +34,7 @@ const features = [
 
 export function FeaturesSection() {
   return (
-    <section className="flex flex-col items-center justify-center px-6 py-16 sm:py-24" style={{ background: '#161B22' }}>
+    <section id="how-it-works" className="flex scroll-mt-24 flex-col items-center justify-center px-6 py-16 sm:py-24" style={{ background: '#161B22' }}>
       <div className="w-full max-w-5xl">
         {/* Heading */}
         <div className="mb-10 text-center">
@@ -41,6 +42,10 @@ export function FeaturesSection() {
           <h2 className="text-3xl font-bold text-[#F0F6FC] sm:text-4xl">
             Everything you need to survive the shortage.
           </h2>
+          <p className="mx-auto mt-3 max-w-2xl text-[#8B949E]">
+            Check before you go, so you don&apos;t wait on hold, waste a trip, or feel treated like a drug seeker
+            for asking. Walk up to the counter as someone who has it handled.
+          </p>
         </div>
 
         {/* Feature cards: two app features + the community map invitation */}
@@ -65,7 +70,7 @@ export function FeaturesSection() {
           ))}
 
           {/* Community map: an invitation, not a preview. No stock data here. */}
-          <div className="flex flex-col rounded-xl border border-dashed border-[#F97316]/40 bg-[#0D1117] p-5 md:col-span-2 lg:col-span-1">
+          <div id="community-map" className="flex scroll-mt-24 flex-col rounded-xl border border-dashed border-[#F97316]/40 bg-[#0D1117] p-5 md:col-span-2 lg:col-span-1">
             <div className="flex gap-4">
               <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#161B22] text-[#F97316] border border-[#F97316]/40">
                 {MAP_ICON}
@@ -73,7 +78,7 @@ export function FeaturesSection() {
               <div>
                 <h3 className="mb-1 font-semibold text-[#F0F6FC]">Community map</h3>
                 <p className="text-sm leading-relaxed text-[#8B949E]">
-                  Growing with every report. <span className="text-[#F0F6FC]">Be one of the first reporters.</span>
+                  See where others found stock in the <span className="text-[#F0F6FC]">last 48 hours.</span>
                 </p>
               </div>
             </div>
@@ -86,8 +91,11 @@ export function FeaturesSection() {
             >
               Get the app and start reporting &rarr;
             </a>
+            <div className="mt-4"><StoreBadges src="map_card_badges" /></div>
+            <ScreenshotSlot file="community-map.png" alt="MedScout community map with in-stock and out-of-stock pins (example data)" />
           </div>
         </div>
+        <p className="mt-4 text-center text-xs text-[#8B949E]">Screenshots show example data.</p>
       </div>
     </section>
   )
