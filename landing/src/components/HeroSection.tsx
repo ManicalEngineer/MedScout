@@ -4,7 +4,7 @@ import { StoreBadges } from './StoreBadges'
 
 export function HeroSection({ qrSvg }: { qrSvg: string }) {
   return (
-    <section className="relative flex min-h-screen flex-col items-center justify-center px-6 py-20 text-center overflow-hidden">
+    <section className="relative flex min-h-[calc(100vh-4rem)] flex-col items-center justify-center px-6 pt-10 pb-24 text-center overflow-hidden">
       {/* Subtle radial glow behind headline */}
       <div
         aria-hidden
@@ -15,11 +15,6 @@ export function HeroSection({ qrSvg }: { qrSvg: string }) {
         }}
       />
 
-      {/* Brand wordmark */}
-      <div className="absolute left-6 top-6 z-10 text-2xl font-bold tracking-tight text-[#F0F6FC] sm:left-10 sm:top-8 sm:text-3xl">
-        Med<span className="text-[#F97316]">Scout</span>
-      </div>
-
       <div className="relative z-10 flex max-w-3xl flex-col items-center gap-6">
         {/* Availability note */}
         <span className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-[#F97316]/50 bg-[#F97316]/10 px-4 py-1.5 text-sm font-semibold text-[#F0F6FC] sm:text-base">
@@ -29,6 +24,11 @@ export function HeroSection({ qrSvg }: { qrSvg: string }) {
           />
           Now on the App Store and Google Play
         </span>
+
+        {/* Who it's for */}
+        <p className="animate-fade-up text-base font-semibold text-[#F97316] sm:text-lg">
+          For people with ADHD prescriptions.
+        </p>
 
         {/* Headline */}
         <h1 className="animate-fade-up-delay-1 text-4xl font-bold leading-tight tracking-tight text-[#F0F6FC] sm:text-5xl lg:text-7xl">
@@ -51,6 +51,9 @@ export function HeroSection({ qrSvg }: { qrSvg: string }) {
         <div className="animate-fade-up-delay-3 flex flex-col items-center gap-3">
           <GetAppButton qrSvg={qrSvg} />
           <p className="text-sm text-[#8B949E]">Free for contributors. Report what you find, get access free.</p>
+          <p className="text-sm text-[#F0F6FC]">
+            No ads. Reports aren&apos;t linked to your account. Your voice notes stay on your phone.
+          </p>
         </div>
 
         {/* Feature tags */}
